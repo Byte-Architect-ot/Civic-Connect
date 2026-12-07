@@ -41,3 +41,4 @@ try {
   console.error('\nInstallation failed:', err.message);
   process.exit(1);
 }
+

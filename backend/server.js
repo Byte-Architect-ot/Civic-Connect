@@ -9,6 +9,7 @@ const authRoutes = require('./routes/authRoutes');
 const dataRoutes = require('./routes/dataRoutes');
 const exportRoutes = require('./routes/exportRoutes');
 const chatbotRoutes = require('./routes/chatbotRoutes');
+const aiChatRoutes = require('./routes/aiChatRoutes');
 
 // ── Validate required environment variables at startup ──────────────────────
 const REQUIRED_ENV = ['MONGODB_URI', 'JWT_SECRET'];
@@ -65,6 +66,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/data', dataRoutes);
 app.use('/api/export', exportRoutes);
 app.use('/api/chatbot', chatbotRoutes);
+app.use('/api/ai', aiChatRoutes);
 
 // ── Global error handler (catches unhandled errors in routes) ─────────────────
 // eslint-disable-next-line no-unused-vars

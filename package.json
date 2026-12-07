@@ -10,6 +10,7 @@
     "start:chatbot": "cd chatbot-service && npm start",
     "start:ml": "node scripts/start-ml.js",
     "install:all": "node scripts/install-all.js",
+    "eval:ai": "cd backend && npm run eval:ai",
     "docker:build": "docker compose build",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",

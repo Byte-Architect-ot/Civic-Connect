@@ -35,3 +35,6 @@ dist-ssr
 venv/
 __pycache__/
 *.pyc
+
+# Agent sandbox workspace
+backend/ai_workspace/

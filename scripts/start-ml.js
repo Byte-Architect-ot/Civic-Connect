@@ -29,3 +29,4 @@ const child = spawn(pythonCmd, ['-m', 'uvicorn', 'app.main:app', '--host', '0.0.
 child.on('exit', (code) => {
   process.exit(code || 0);
 });
+

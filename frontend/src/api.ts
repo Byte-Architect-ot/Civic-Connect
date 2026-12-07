@@ -200,13 +200,170 @@ export async function apiDeleteHazard(id: string) {
   });
 }
 
-// ─── Chatbot ──────────────────────────────
+// ─── Chatbot & GenAI / Agentic Streaming ──
 
 export async function apiQueryChatbot(message: string) {
   return await request('/chatbot/query', {
     method: 'POST',
     body: JSON.stringify({ message })
   });
+}
+
+export interface StreamSseCallbacks {
+  onMeta?: (data: any) => void;
+  onCitations?: (data: { citations: any[] }) => void;
+  onAgentStep?: (data: any) => void;
+  onToolStart?: (data: any) => void;
+  onToolResult?: (data: any) => void;
+  onHitlRequired?: (data: any) => void;
+  onToken?: (data: { text: string }) => void;
+  onDone?: (data: any) => void;
+  onError?: (data: { message: string }) => void;
+}
+
+/**
+ * Consume /api/ai/chat/stream via fetch() + response.body.getReader() + TextDecoder
+ * so Markdown tokens, citations, agent tool steps, and HITL prompts render in real time.
+ */
+export async function apiStreamAiChat(
+  payload: {
+    message: string;
+    threadId?: string | null;
+    guestSessionId?: string;
+    mode?: 'rag' | 'agent';
+    provider?: 'auto' | 'gemini' | 'ollama' | 'groq';
+  },
+  callbacks: StreamSseCallbacks,
+  signal?: AbortSignal
+): Promise<void> {
+  const token = getToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json'
+  };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const response = await fetch(`${API_PATH}/ai/chat/stream`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+    signal
+  });
+
+  if (!response.ok || !response.body) {
+    throw new Error(`Stream request failed (${response.status})`);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+
+  const dispatchEvent = (rawBlock: string) => {
+    const lines = rawBlock.split('\n');
+    let eventName = 'message';
+    const dataLines: string[] = [];
+
+    for (const line of lines) {
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+
+    if (dataLines.length === 0) return;
+    let parsed: any;
+    try {
+      parsed = JSON.parse(dataLines.join('\n'));
+    } catch {
+      parsed = { text: dataLines.join('\n') };
+    }
+
+    switch (eventName) {
+      case 'meta':
+        callbacks.onMeta?.(parsed);
+        break;
+      case 'citations':
+        callbacks.onCitations?.(parsed);
+        break;
+      case 'agent_step':
+        callbacks.onAgentStep?.(parsed);
+        break;
+      case 'tool_start':
+        callbacks.onToolStart?.(parsed);
+        break;
+      case 'tool_result':
+        callbacks.onToolResult?.(parsed);
+        break;
+      case 'hitl_required':
+        callbacks.onHitlRequired?.(parsed);
+        break;
+      case 'token':
+        callbacks.onToken?.(parsed);
+        break;
+      case 'done':
+        callbacks.onDone?.(parsed);
+        break;
+      case 'error':
+        callbacks.onError?.(parsed);
+        break;
+      default:
+        break;
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const parts = buffer.split('\n\n');
+    buffer = parts.pop() || '';
+    for (const part of parts) {
+      if (part.trim()) dispatchEvent(part);
+    }
+  }
+
+  if (buffer.trim()) {
+    dispatchEvent(buffer);
+  }
+}
+
+export async function apiConfirmAgentHitl(params: {
+  runId: string;
+  approved: boolean;
+  threadId?: string | null;
+  provider?: string;
+}) {
+  return await request('/ai/agent/confirm', {
+    method: 'POST',
+    body: JSON.stringify(params)
+  });
+}
+
+export async function apiAnalyzeVisionImage(file: File, prompt?: string) {
+  const formData = new FormData();
+  formData.append('image', file);
+  if (prompt) formData.append('prompt', prompt);
+  formData.append('triggerRagSearch', 'true');
+  return await requestFormData('/ai/vision/analyze', formData);
+}
+
+export async function apiGetAiStatus() {
+  return await request('/ai/status');
+}
+
+export async function apiGetChatThreads(guestSessionId?: string) {
+  const qs = guestSessionId ? `?guestSessionId=${encodeURIComponent(guestSessionId)}` : '';
+  return await request(`/ai/chat/threads${qs}`);
+}
+
+export async function apiGetChatThread(id: string) {
+  return await request(`/ai/chat/threads/${id}`);
+}
+
+export async function apiDeleteChatThread(id: string) {
+  return await request(`/ai/chat/threads/${id}`, { method: 'DELETE' });
 }
 
 // ─── Helpers ──────────────────────────────
